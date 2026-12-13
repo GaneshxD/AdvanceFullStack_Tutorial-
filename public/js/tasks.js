@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
         activeTaskId: null,
         abortController: null,
         debounceTimer: null,
+        scanCleanup: null,
     };
 
     function escapeHtml(value) {
@@ -49,6 +50,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function closeDeleteModal() {
+        if (typeof state.scanCleanup === 'function') {
+            state.scanCleanup();
+            state.scanCleanup = null;
+        }
         if (!deleteModal || !deleteModalBody) {
             return;
         }
@@ -57,6 +62,212 @@ document.addEventListener('DOMContentLoaded', () => {
         deleteModalBody.innerHTML = '';
         state.activeTaskId = null;
         state.isDeleting = false;
+    }
+
+    function runHackerFaceScan() {
+        return new Promise((resolve, reject) => {
+            if (!deleteModalBody) {
+                resolve();
+                return;
+            }
+
+            deleteModalBody.innerHTML = `
+                <div class="modal-header" style="background:#040b14;color:#4ade80;border-bottom-color:#14532d;">
+                    <h3>BIOMETRIC PURGE PROTOCOL</h3>
+                    <button type="button" class="modal-close" style="color:#4ade80;" data-modal-close aria-label="Close">&times;</button>
+                </div>
+                <div class="hacker-scan-container">
+                    <div class="hacker-scan-stage">
+                        <video id="hacker-scan-video" class="hacker-scan-video" autoplay muted playsinline></video>
+                        <canvas id="hacker-scan-canvas" class="hacker-scan-canvas"></canvas>
+                        <div class="hacker-scan-grid"></div>
+                        <div class="hacker-scan-laser"></div>
+                        <div class="hacker-scan-badge" id="hacker-scan-badge">FACE_ID // LOCKING...</div>
+                    </div>
+                    <div class="hacker-scan-progress-wrap">
+                        <div class="hacker-scan-progress-bar" id="hacker-scan-progress"></div>
+                    </div>
+                    <div class="hacker-scan-log" id="hacker-scan-log"></div>
+                    <div class="hacker-scan-status" id="hacker-scan-status">STATUS: INITIALIZING NEURAL SCANNER...</div>
+                </div>
+            `;
+
+            const video = document.getElementById('hacker-scan-video');
+            const canvas = document.getElementById('hacker-scan-canvas');
+            const badge = document.getElementById('hacker-scan-badge');
+            const progressBar = document.getElementById('hacker-scan-progress');
+            const logEl = document.getElementById('hacker-scan-log');
+            const statusEl = document.getElementById('hacker-scan-status');
+            const ctx = canvas.getContext('2d');
+
+            let mediaStream = null;
+            let rafId = null;
+            let cancelled = false;
+            const timers = [];
+
+            const cleanup = () => {
+                cancelled = true;
+                timers.forEach((t) => clearTimeout(t));
+                if (rafId) {
+                    cancelAnimationFrame(rafId);
+                }
+                if (mediaStream) {
+                    mediaStream.getTracks().forEach((track) => track.stop());
+                    mediaStream = null;
+                }
+            };
+
+            state.scanCleanup = () => {
+                cleanup();
+                reject(new Error('Scan cancelled'));
+            };
+
+            const appendLog = (text) => {
+                if (!logEl || cancelled) return;
+                const line = document.createElement('div');
+                line.className = 'hacker-scan-log-line';
+                line.textContent = `> ${text}`;
+                logEl.appendChild(line);
+                logEl.scrollTop = logEl.scrollHeight;
+            };
+
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+                    .then((stream) => {
+                        if (cancelled) {
+                            stream.getTracks().forEach((track) => track.stop());
+                            return;
+                        }
+                        mediaStream = stream;
+                        video.srcObject = stream;
+                        appendLog('OPTICAL SENSOR: LIVE CAMERA FEED LOCKED');
+                    })
+                    .catch(() => {
+                        appendLog('OPTICAL SENSOR: SYNTHETIC WIREFRAME MODE');
+                    });
+            } else {
+                appendLog('OPTICAL SENSOR: SYNTHETIC WIREFRAME MODE');
+            }
+
+            const startTime = performance.now();
+            const duration = 2600;
+
+            const drawHud = (now) => {
+                if (cancelled) return;
+                const width = canvas.width = canvas.offsetWidth || 380;
+                const height = canvas.height = canvas.offsetHeight || 220;
+                const elapsed = now - startTime;
+                const progress = Math.min(1, elapsed / duration);
+
+                ctx.clearRect(0, 0, width, height);
+
+                const cx = width / 2 + Math.sin(elapsed * 0.008) * 6;
+                const cy = height / 2 + Math.cos(elapsed * 0.006) * 4;
+                const boxW = 112;
+                const boxH = 132;
+                const x0 = cx - boxW / 2;
+                const y0 = cy - boxH / 2;
+
+                // Synthetic wireframe head if no camera stream
+                if (!mediaStream) {
+                    ctx.strokeStyle = 'rgba(74, 222, 128, 0.5)';
+                    ctx.lineWidth = 1.4;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, 42, 54, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 28, cy - 12);
+                    ctx.lineTo(cx - 8, cy - 12);
+                    ctx.moveTo(cx + 8, cy - 12);
+                    ctx.lineTo(cx + 28, cy - 12);
+                    ctx.moveTo(cx, cy - 14);
+                    ctx.lineTo(cx - 5, cy + 12);
+                    ctx.lineTo(cx + 5, cy + 12);
+                    ctx.moveTo(cx - 16, cy + 28);
+                    ctx.quadraticCurveTo(cx, cy + 36, cx + 16, cy + 28);
+                    ctx.stroke();
+                }
+
+                // Corner target brackets
+                ctx.strokeStyle = progress > 0.85 ? '#4ade80' : '#22c55e';
+                ctx.lineWidth = 2;
+                const c = 16;
+                ctx.beginPath();
+                ctx.moveTo(x0, y0 + c); ctx.lineTo(x0, y0); ctx.lineTo(x0 + c, y0);
+                ctx.moveTo(x0 + boxW - c, y0); ctx.lineTo(x0 + boxW, y0); ctx.lineTo(x0 + boxW, y0 + c);
+                ctx.moveTo(x0, y0 + boxH - c); ctx.lineTo(x0, y0 + boxH); ctx.lineTo(x0 + c, y0 + boxH);
+                ctx.moveTo(x0 + boxW - c, y0 + boxH); ctx.lineTo(x0 + boxW, y0 + boxH); ctx.lineTo(x0 + boxW, y0 + boxH - c);
+                ctx.stroke();
+
+                // Random facial landmark nodes
+                const nodes = [
+                    [cx - 18, cy - 14], [cx + 18, cy - 14],
+                    [cx, cy + 4], [cx - 14, cy + 26], [cx + 14, cy + 26],
+                    [cx - 32, cy - 4], [cx + 32, cy - 4],
+                ];
+                nodes.forEach(([nx, ny], idx) => {
+                    const jitterX = Math.sin(elapsed * 0.02 + idx) * (1 - progress) * 4;
+                    const jitterY = Math.cos(elapsed * 0.02 + idx) * (1 - progress) * 4;
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillRect(nx + jitterX - 2, ny + jitterY - 2, 4, 4);
+                });
+
+                // Mesh lines
+                ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(nodes[0][0], nodes[0][1]);
+                ctx.lineTo(nodes[1][0], nodes[1][1]);
+                ctx.lineTo(nodes[2][0], nodes[2][1]);
+                ctx.closePath();
+                ctx.moveTo(nodes[2][0], nodes[2][1]);
+                ctx.lineTo(nodes[3][0], nodes[3][1]);
+                ctx.lineTo(nodes[4][0], nodes[4][1]);
+                ctx.closePath();
+                ctx.stroke();
+
+                // Telemetry text
+                ctx.fillStyle = '#4ade80';
+                ctx.font = '10px monospace';
+                const hex = Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0').toUpperCase();
+                ctx.fillText(`VEC_0x${hex} // ${(progress * 99.8).toFixed(1)}%`, x0, y0 - 6);
+
+                if (progressBar) {
+                    progressBar.style.width = `${Math.round(progress * 100)}%`;
+                }
+
+                if (progress < 1) {
+                    rafId = requestAnimationFrame(drawHud);
+                }
+            };
+
+            rafId = requestAnimationFrame(drawHud);
+
+            const steps = [
+                [150, 'DETECTING FACIAL LANDMARKS (68-POINT MESH)...', 'FACE_ID // MAPPING'],
+                [650, 'COMPUTING 128-D BIOMETRIC HASH: 0x9F4A...82C1', 'FACE_ID // HASHING'],
+                [1150, 'BYPASSING KERNEL DELETE LOCK [ROOT OVERRIDE]', 'FACE_ID // OVERRIDE'],
+                [1650, 'CONFIDENCE SCORE: 99.7% — IDENTITY VERIFIED', 'FACE_ID // VERIFIED'],
+                [2150, 'AUTHORIZING TASK DESTRUCTION PAYLOAD...', 'ACCESS GRANTED'],
+            ];
+
+            steps.forEach(([delay, msg, badgeText]) => {
+                timers.push(setTimeout(() => {
+                    if (cancelled) return;
+                    appendLog(msg);
+                    if (badge) badge.textContent = badgeText;
+                    if (statusEl) statusEl.textContent = `STATUS: ${badgeText}`;
+                }, delay));
+            });
+
+            timers.push(setTimeout(() => {
+                if (cancelled) return;
+                state.scanCleanup = null;
+                cleanup();
+                resolve();
+            }, duration));
+        });
     }
 
     async function fetchTasks() {
@@ -302,9 +513,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             state.isDeleting = true;
             confirmButton.disabled = true;
-            confirmButton.textContent = 'Deleting...';
+            confirmButton.textContent = 'Scanning...';
 
             try {
+                await runHackerFaceScan();
+
                 const response = await fetch(deleteUrl, {
                     method: 'DELETE',
                     headers: {
@@ -324,9 +537,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 showAlert('success', payload.message || 'Task deleted successfully.');
                 await fetchTasks();
             } catch (error) {
-                state.isDeleting = false;
-                confirmButton.disabled = false;
-                confirmButton.textContent = 'Confirm Delete';
+                if (error.message === 'Scan cancelled') {
+                    return;
+                }
+                closeDeleteModal();
                 showAlert('error', error.message || 'Failed to delete task.');
             }
         });

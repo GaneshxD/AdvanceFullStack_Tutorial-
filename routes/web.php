@@ -17,5 +17,6 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/tasks/{task}/delete-confirm', [TaskController::class, 'deleteConfirm'])->name('tasks.delete-confirm');
     Route::resource('tasks', TaskController::class);
 });

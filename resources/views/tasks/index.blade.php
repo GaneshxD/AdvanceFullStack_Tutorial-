@@ -21,7 +21,13 @@
     </x-alert>
     @endif
 
-    <div class="card">
+    <div id="dynamic-alert-container"></div>
+
+    <div class="card" id="tasks-container"
+        data-index-url="{{ route('tasks.index') }}"
+        data-is-admin="{{ auth()->user()->can('view-all-tasks') ? '1' : '0' }}">
+
+        <x-searchbar id="search" placeholder="Search tasks..." />
 
         <div class="table-wrapper">
 
@@ -39,11 +45,11 @@
                     </tr>
                 </thead>
 
-                <tbody>
+                <tbody id="tasks-table-body">
 
                     @forelse($tasks as $task)
 
-                    <tr>
+                    <tr data-task-row="{{ $task->id }}">
                         <td>
                             <strong>{{ $task->title }}</strong>
                         </td>
@@ -78,18 +84,13 @@
                                     Edit
                                 </a>
 
-                                <form action="{{ route('tasks.destroy', $task) }}"
-                                    method="POST"
-                                    onsubmit="return confirm('Delete this task?')">
-
-                                    @csrf
-                                    @method('DELETE')
-
-                                    <button class="btn btn-danger">
-                                        Delete
-                                    </button>
-
-                                </form>
+                                <button
+                                    type="button"
+                                    class="btn btn-danger btn-delete-task"
+                                    data-task-id="{{ $task->id }}"
+                                    data-delete-confirm-url="{{ route('tasks.delete-confirm', $task) }}">
+                                    Delete
+                                </button>
                                 @endcan
 
                             </div>
@@ -115,6 +116,50 @@
 
         </div>
 
+        <div id="tasks-pagination" class="pagination-bar">
+            @if($tasks->lastPage() > 1)
+                <div class="pagination-info">
+                    Showing {{ $tasks->firstItem() ?? 0 }} to {{ $tasks->lastItem() ?? 0 }} of {{ $tasks->total() }} tasks
+                </div>
+                <div class="pagination-buttons">
+                    <button
+                        type="button"
+                        class="btn btn-outline pagination-btn"
+                        data-page="{{ max(1, $tasks->currentPage() - 1) }}"
+                        {{ $tasks->onFirstPage() ? 'disabled' : '' }}>
+                        Previous
+                    </button>
+
+                    @for($page = 1; $page <= $tasks->lastPage(); $page++)
+                        <button
+                            type="button"
+                            class="btn {{ $page === $tasks->currentPage() ? 'btn-primary' : 'btn-outline' }} pagination-btn"
+                            data-page="{{ $page }}">
+                            {{ $page }}
+                        </button>
+                    @endfor
+
+                    <button
+                        type="button"
+                        class="btn btn-outline pagination-btn"
+                        data-page="{{ min($tasks->lastPage(), $tasks->currentPage() + 1) }}"
+                        {{ $tasks->currentPage() === $tasks->lastPage() ? 'disabled' : '' }}>
+                        Next
+                    </button>
+                </div>
+            @endif
+        </div>
+
     </div>
+
+    <div id="delete-modal" class="modal-overlay" hidden aria-hidden="true">
+        <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+            <div id="delete-modal-body"></div>
+        </div>
+    </div>
+
+    @push('scripts')
+        <script src="{{ asset('js/tasks.js') }}"></script>
+    @endpush
 
 </x-layouts.app>

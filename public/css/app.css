@@ -553,3 +553,38 @@ textarea.form-control {
     letter-spacing: 0.05em;
     color: #86efac;
 }
+
+.hacker-scan-container.is-failed {
+    color: #f87171;
+}
+
+.hacker-scan-container.is-failed .hacker-scan-stage {
+    border-color: #ef4444;
+    box-shadow: 0 0 18px rgba(239, 68, 68, 0.35) inset;
+}
+
+.hacker-scan-container.is-failed .hacker-scan-laser {
+    background: #ef4444;
+    box-shadow: 0 0 12px #ef4444, 0 0 24px #ef4444;
+}
+
+.hacker-scan-container.is-failed .hacker-scan-badge {
+    border-color: #ef4444;
+    color: #fecaca;
+}
+
+.hacker-scan-container.is-failed .hacker-scan-progress-wrap {
+    border-color: #7f1d1d;
+}
+
+.hacker-scan-container.is-failed .hacker-scan-progress-bar {
+    background: linear-gradient(90deg, #b91c1c, #ef4444);
+}
+
+.hacker-scan-container.is-failed .hacker-scan-log {
+    border-color: #7f1d1d;
+}
+
+.hacker-scan-container.is-failed .hacker-scan-status {
+    color: #fca5a5;
+}

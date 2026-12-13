@@ -94,6 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const video = document.getElementById('hacker-scan-video');
             const canvas = document.getElementById('hacker-scan-canvas');
+            const container = deleteModalBody.querySelector('.hacker-scan-container');
             const badge = document.getElementById('hacker-scan-badge');
             const progressBar = document.getElementById('hacker-scan-progress');
             const logEl = document.getElementById('hacker-scan-log');
@@ -103,7 +104,17 @@ document.addEventListener('DOMContentLoaded', () => {
             let mediaStream = null;
             let rafId = null;
             let cancelled = false;
+            let isFailedState = false;
             const timers = [];
+
+            const failCount = Math.random() < 0.5 ? 1 : 2;
+            const totalAttempts = failCount + 1;
+            const failDuration = 1250;
+            const successDuration = 2000;
+            const pauseAfterFail = 550;
+
+            let attemptIndex = 0;
+            let attemptStart = performance.now();
 
             const cleanup = () => {
                 cancelled = true;
@@ -149,28 +160,32 @@ document.addEventListener('DOMContentLoaded', () => {
                 appendLog('OPTICAL SENSOR: SYNTHETIC WIREFRAME MODE');
             }
 
-            const startTime = performance.now();
-            const duration = 2600;
-
             const drawHud = (now) => {
                 if (cancelled) return;
                 const width = canvas.width = canvas.offsetWidth || 380;
                 const height = canvas.height = canvas.offsetHeight || 220;
-                const elapsed = now - startTime;
-                const progress = Math.min(1, elapsed / duration);
+                const elapsed = now - attemptStart;
+                const isFinalAttempt = attemptIndex === totalAttempts - 1;
+                const activeDuration = isFinalAttempt ? successDuration : failDuration;
+                const rawProgress = Math.min(1, elapsed / activeDuration);
+                const progress = isFinalAttempt ? rawProgress : Math.min(0.78, rawProgress * 0.85);
 
                 ctx.clearRect(0, 0, width, height);
 
-                const cx = width / 2 + Math.sin(elapsed * 0.008) * 6;
-                const cy = height / 2 + Math.cos(elapsed * 0.006) * 4;
+                const jitterAmp = isFailedState ? 14 : 6;
+                const cx = width / 2 + Math.sin(elapsed * 0.008) * jitterAmp;
+                const cy = height / 2 + Math.cos(elapsed * 0.006) * (jitterAmp * 0.7);
                 const boxW = 112;
                 const boxH = 132;
                 const x0 = cx - boxW / 2;
                 const y0 = cy - boxH / 2;
 
+                const primaryColor = isFailedState ? '#ef4444' : (progress > 0.85 ? '#4ade80' : '#22c55e');
+                const faintColor = isFailedState ? 'rgba(239, 68, 68, 0.45)' : 'rgba(74, 222, 128, 0.45)';
+
                 // Synthetic wireframe head if no camera stream
                 if (!mediaStream) {
-                    ctx.strokeStyle = 'rgba(74, 222, 128, 0.5)';
+                    ctx.strokeStyle = faintColor;
                     ctx.lineWidth = 1.4;
                     ctx.beginPath();
                     ctx.ellipse(cx, cy, 42, 54, 0, 0, Math.PI * 2);
@@ -190,7 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 // Corner target brackets
-                ctx.strokeStyle = progress > 0.85 ? '#4ade80' : '#22c55e';
+                ctx.strokeStyle = primaryColor;
                 ctx.lineWidth = 2;
                 const c = 16;
                 ctx.beginPath();
@@ -207,14 +222,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     [cx - 32, cy - 4], [cx + 32, cy - 4],
                 ];
                 nodes.forEach(([nx, ny], idx) => {
-                    const jitterX = Math.sin(elapsed * 0.02 + idx) * (1 - progress) * 4;
-                    const jitterY = Math.cos(elapsed * 0.02 + idx) * (1 - progress) * 4;
-                    ctx.fillStyle = '#4ade80';
+                    const jitterX = Math.sin(elapsed * 0.02 + idx) * (isFailedState ? 8 : (1 - progress) * 4);
+                    const jitterY = Math.cos(elapsed * 0.02 + idx) * (isFailedState ? 8 : (1 - progress) * 4);
+                    ctx.fillStyle = primaryColor;
                     ctx.fillRect(nx + jitterX - 2, ny + jitterY - 2, 4, 4);
                 });
 
                 // Mesh lines
-                ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+                ctx.strokeStyle = faintColor;
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 ctx.moveTo(nodes[0][0], nodes[0][1]);
@@ -228,45 +243,83 @@ document.addEventListener('DOMContentLoaded', () => {
                 ctx.stroke();
 
                 // Telemetry text
-                ctx.fillStyle = '#4ade80';
+                ctx.fillStyle = primaryColor;
                 ctx.font = '10px monospace';
                 const hex = Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0').toUpperCase();
-                ctx.fillText(`VEC_0x${hex} // ${(progress * 99.8).toFixed(1)}%`, x0, y0 - 6);
+                const pctText = isFailedState ? 'ERR_MISMATCH' : `${(progress * 99.8).toFixed(1)}%`;
+                ctx.fillText(`VEC_0x${hex} // ${pctText}`, x0, y0 - 6);
 
                 if (progressBar) {
                     progressBar.style.width = `${Math.round(progress * 100)}%`;
                 }
 
-                if (progress < 1) {
-                    rafId = requestAnimationFrame(drawHud);
-                }
+                rafId = requestAnimationFrame(drawHud);
             };
 
             rafId = requestAnimationFrame(drawHud);
 
-            const steps = [
-                [150, 'DETECTING FACIAL LANDMARKS (68-POINT MESH)...', 'FACE_ID // MAPPING'],
-                [650, 'COMPUTING 128-D BIOMETRIC HASH: 0x9F4A...82C1', 'FACE_ID // HASHING'],
-                [1150, 'BYPASSING KERNEL DELETE LOCK [ROOT OVERRIDE]', 'FACE_ID // OVERRIDE'],
-                [1650, 'CONFIDENCE SCORE: 99.7% — IDENTITY VERIFIED', 'FACE_ID // VERIFIED'],
-                [2150, 'AUTHORIZING TASK DESTRUCTION PAYLOAD...', 'ACCESS GRANTED'],
+            const failMessages = [
+                'ERR: FACIAL VECTOR DRIFT DETECTED (CONFIDENCE 41.2%)',
+                'ERR: RETINA HASH MISMATCH — RECALIBRATING MATRIX...',
             ];
 
-            steps.forEach(([delay, msg, badgeText]) => {
-                timers.push(setTimeout(() => {
-                    if (cancelled) return;
-                    appendLog(msg);
-                    if (badge) badge.textContent = badgeText;
-                    if (statusEl) statusEl.textContent = `STATUS: ${badgeText}`;
-                }, delay));
-            });
-
-            timers.push(setTimeout(() => {
+            const runAttempt = (idx) => {
                 if (cancelled) return;
-                state.scanCleanup = null;
-                cleanup();
-                resolve();
-            }, duration));
+                attemptIndex = idx;
+                attemptStart = performance.now();
+                isFailedState = false;
+                if (container) container.classList.remove('is-failed');
+
+                const isFinal = idx === totalAttempts - 1;
+                if (badge) badge.textContent = `FACE_ID // ATTEMPT ${idx + 1}/${totalAttempts}`;
+                if (statusEl) statusEl.textContent = `STATUS: SCANNING BIOMETRICS (ATTEMPT ${idx + 1}/${totalAttempts})...`;
+                appendLog(`INITIATING BIOMETRIC PASS #${idx + 1}...`);
+
+                if (!isFinal) {
+                    timers.push(setTimeout(() => {
+                        if (cancelled) return;
+                        appendLog('EXTRACTING 68-POINT FACIAL MESH...');
+                    }, 350));
+
+                    timers.push(setTimeout(() => {
+                        if (cancelled) return;
+                        isFailedState = true;
+                        if (container) container.classList.add('is-failed');
+                        if (badge) badge.textContent = `ACCESS DENIED // RETRYING`;
+                        if (statusEl) statusEl.textContent = 'STATUS: BIOMETRIC MISMATCH — RETRYING...';
+                        appendLog(failMessages[idx % failMessages.length]);
+                    }, failDuration));
+
+                    timers.push(setTimeout(() => {
+                        runAttempt(idx + 1);
+                    }, failDuration + pauseAfterFail));
+                } else {
+                    const successSteps = [
+                        [200, 'LOCKING 68-POINT FACIAL LANDMARKS...', 'FACE_ID // MAPPING'],
+                        [700, 'COMPUTING 128-D BIOMETRIC HASH: 0x9F4A...82C1', 'FACE_ID // HASHING'],
+                        [1200, 'BYPASSING KERNEL DELETE LOCK [ROOT OVERRIDE]', 'FACE_ID // OVERRIDE'],
+                        [1650, 'CONFIDENCE SCORE: 99.7% — IDENTITY VERIFIED', 'ACCESS GRANTED'],
+                    ];
+
+                    successSteps.forEach(([delay, msg, badgeText]) => {
+                        timers.push(setTimeout(() => {
+                            if (cancelled) return;
+                            appendLog(msg);
+                            if (badge) badge.textContent = badgeText;
+                            if (statusEl) statusEl.textContent = `STATUS: ${badgeText}`;
+                        }, delay));
+                    });
+
+                    timers.push(setTimeout(() => {
+                        if (cancelled) return;
+                        state.scanCleanup = null;
+                        cleanup();
+                        resolve();
+                    }, successDuration));
+                }
+            };
+
+            runAttempt(0);
         });
     }
 

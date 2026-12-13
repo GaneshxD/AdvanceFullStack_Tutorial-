@@ -1,8 +1,8 @@
 <x-layouts.app title="All Tasks">
 
     <x-page-header
-        title="All Tasks"
-        description="Manage and track your tasks">
+        :title="auth()->user()->can('view-all-tasks') ? 'All Tasks' : 'My Tasks'"
+        :description="auth()->user()->can('view-all-tasks') ? 'View and manage tasks across all users' : 'Manage and track your tasks'">
         <a href="{{ route('tasks.create') }}"
             class="btn btn-primary">
             + Create Task
@@ -10,8 +10,14 @@
     </x-page-header>
 
     @if(session('success'))
-    <x-alert>
+    <x-alert type="success">
         {{ session('success') }}
+    </x-alert>
+    @endif
+
+    @if(session('error'))
+    <x-alert type="error">
+        {{ session('error') }}
     </x-alert>
     @endif
 
@@ -24,6 +30,9 @@
                 <thead>
                     <tr>
                         <th>Task</th>
+                        @can('view-all-tasks')
+                        <th>Owner</th>
+                        @endcan
                         <th>Status</th>
                         <th>Due Date</th>
                         <th>Actions</th>
@@ -38,6 +47,12 @@
                         <td>
                             <strong>{{ $task->title }}</strong>
                         </td>
+
+                        @can('view-all-tasks')
+                        <td>
+                            {{ $task->user?->name ?? 'Unassigned' }}
+                        </td>
+                        @endcan
 
                         <td>
                             <span class="badge badge-{{ $task->status }}">
@@ -57,6 +72,7 @@
                                     View
                                 </a>
 
+                                @can('manage-task', $task)
                                 <a href="{{ route('tasks.edit', $task) }}"
                                     class="btn btn-secondary">
                                     Edit
@@ -74,6 +90,7 @@
                                     </button>
 
                                 </form>
+                                @endcan
 
                             </div>
                         </td>
@@ -82,7 +99,7 @@
                     @empty
 
                     <tr>
-                        <td colspan="4">
+                        <td colspan="{{ auth()->user()->can('view-all-tasks') ? 5 : 4 }}">
                             <div class="empty-state">
                                 <h3>No tasks found</h3>
                                 <p>Create your first task to get started.</p>

@@ -3,15 +3,25 @@
     <x-page-header
         title="Task Details"
         description="View information about this task">
+        @can('manage-task', $task)
         <a href="{{ route('tasks.edit', $task) }}"
             class="btn btn-primary">
             Edit Task
         </a>
+        @endcan
     </x-page-header>
 
     <div class="card">
 
         <h2>{{ $task->title }}</h2>
+
+        @can('view-all-tasks')
+        <div class="detail-label">Owner</div>
+
+        <div class="detail-value">
+            {{ $task->user?->name ?? 'Unassigned' }}
+        </div>
+        @endcan
 
         <div class="detail-label">Description</div>
 

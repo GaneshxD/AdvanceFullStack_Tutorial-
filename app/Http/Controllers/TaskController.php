@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreTaskRequest;
 use App\Http\Requests\UpdateTaskRequest;
 use App\Models\Task;
+use Illuminate\Support\Facades\Gate;
 
 class TaskController extends Controller
 {
@@ -13,7 +14,15 @@ class TaskController extends Controller
      */
     public function index()
     {
-        $tasks = Task::latest()->get();
+        if (Gate::allows('view-all-tasks')) {
+            $tasks = Task::with('user')->latest()->get();
+        } else {
+            $tasks = Task::with('user')
+                ->where('user_id', auth()->id())
+                ->latest()
+                ->get();
+        }
+
         return view("tasks.index", compact('tasks'));
     }
 
@@ -31,6 +40,7 @@ class TaskController extends Controller
     public function store(StoreTaskRequest $request)
     {
         $validated = $request->validated();
+        $validated['user_id'] = auth()->id();
 
         Task::create($validated);
 
@@ -44,6 +54,12 @@ class TaskController extends Controller
      */
     public function show(Task $task)
     {
+        if (Gate::denies('view-task', $task)) {
+            return redirect()
+                ->route('tasks.index')
+                ->with('error', 'You are not authorized to view this task.');
+        }
+
         return view('tasks.show', compact("task"));
     }
 
@@ -52,6 +68,12 @@ class TaskController extends Controller
      */
     public function edit(Task $task)
     {
+        if (Gate::denies('manage-task', $task)) {
+            return redirect()
+                ->route('tasks.index')
+                ->with('error', 'You are not authorized to edit this task.');
+        }
+
         return view('tasks.edit', compact('task'));
     }
 
@@ -60,6 +82,12 @@ class TaskController extends Controller
      */
     public function update(UpdateTaskRequest $request, Task $task)
     {
+        if (Gate::denies('manage-task', $task)) {
+            return redirect()
+                ->route('tasks.index')
+                ->with('error', 'You are not authorized to update this task.');
+        }
+
         $validated = $request->validated();
 
         $task->update($validated);
@@ -74,6 +102,12 @@ class TaskController extends Controller
      */
     public function destroy(Task $task)
     {
+        if (Gate::denies('manage-task', $task)) {
+            return redirect()
+                ->route('tasks.index')
+                ->with('error', 'You are not authorized to delete this task.');
+        }
+
         $task->delete();
 
         return redirect()
